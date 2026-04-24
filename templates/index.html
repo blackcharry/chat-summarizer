@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>聊天记录总结工具</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; background: #f5f5f5; color: #333; }
+.container { max-width: 900px; margin: 0 auto; padding: 20px; }
+h1 { text-align: center; padding: 30px 0 10px; color: #2c3e50; }
+.subtitle { text-align: center; color: #7f8c8d; margin-bottom: 30px; }
+
+/* 上传区域 */
+.upload-area {
+  border: 3px dashed #bdc3c7; border-radius: 12px; padding: 60px 20px;
+  text-align: center; cursor: pointer; transition: all 0.3s;
+  background: white; margin-bottom: 20px;
+}
+.upload-area:hover, .upload-area.dragover {
+  border-color: #3498db; background: #ebf5fb;
+}
+.upload-area .icon { font-size: 48px; margin-bottom: 10px; }
+.upload-area p { color: #7f8c8d; }
+.upload-area input { display: none; }
+
+/* 按钮 */
+.btn {
+  display: inline-block; padding: 12px 28px; border: none; border-radius: 8px;
+  font-size: 16px; cursor: pointer; transition: all 0.2s; color: white;
+}
+.btn-primary { background: #3498db; }
+.btn-primary:hover { background: #2980b9; }
+.btn-success { background: #27ae60; }
+.btn-success:hover { background: #219a52; }
+.btn-warning { background: #f39c12; }
+.btn-warning:hover { background: #d68910; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-group { display: flex; gap: 12px; justify-content: center; margin: 20px 0; }
+
+/* 统计卡片 */
+.stats-card {
+  background: white; border-radius: 10px; padding: 20px; margin: 20px 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08); display: none;
+}
+.stats-card h3 { margin-bottom: 12px; color: #2c3e50; }
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.stat-item { padding: 12px; background: #f8f9fa; border-radius: 8px; }
+.stat-label { font-size: 12px; color: #7f8c8d; }
+.stat-value { font-size: 20px; font-weight: bold; color: #2c3e50; }
+
+/* 消息预览 */
+.preview-card {
+  background: white; border-radius: 10px; padding: 20px; margin: 20px 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08); display: none;
+  max-height: 400px; overflow-y: auto;
+}
+.msg-item { padding: 8px 0; border-bottom: 1px solid #f0f0f0; }
+.msg-sender { font-weight: bold; color: #3498db; }
+.msg-time { font-size: 12px; color: #bdc3c7; margin-left: 8px; }
+.msg-content { margin-top: 4px; color: #555; }
+
+/* 总结结果 */
+.result-card {
+  background: white; border-radius: 12px; padding: 28px; margin: 20px 0;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.1); display: none;
+}
+.result-card h3 { margin-bottom: 16px; font-size: 18px; color: #2c3e50; }
+.markdown-body {
+  line-height: 1.9; font-size: 15px; color: #333;
+  font-family: "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+}
+.markdown-body h1 {
+  font-size: 1.5em; margin: 0 0 20px 0; padding-bottom: 12px;
+  border-bottom: 2px solid #3498db; color: #2c3e50;
+  font-weight: 600;
+}
+.markdown-body h3 {
+  font-size: 1.1em; margin: 20px 0 12px 0; padding: 8px 0 8px 14px;
+  border-left: 4px solid #3498db; color: #2c3e50;
+  background: linear-gradient(90deg, #f0f7ff, transparent);
+  font-weight: 600;
+}
+.markdown-body ul {
+  padding-left: 0; list-style: none; margin: 8px 0;
+}
+.markdown-body li {
+  margin: 10px 0; padding: 8px 12px 8px 24px;
+  position: relative; line-height: 1.7;
+}
+.markdown-body li::before {
+  content: ""; position: absolute; left: 8px; top: 16px;
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #3498db;
+}
+.markdown-body strong { color: #2c3e50; font-weight: 600; }
+.markdown-body hr { border: none; border-top: 1px solid #e8ecf1; margin: 20px 0; }
+
+/* 加载动画 */
+.loading { display: none; text-align: center; padding: 30px; }
+.loading .spinner {
+  display: inline-block; width: 40px; height: 40px;
+  border: 4px solid #f3f3f3; border-top: 4px solid #3498db;
+  border-radius: 50%; animation: spin 1s linear infinite;
+}
+@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+.loading p { margin-top: 12px; color: #7f8c8d; }
+
+/* 错误提示 */
+.error-msg {
+  background: #fdecea; color: #c0392b; padding: 12px 20px;
+  border-radius: 8px; margin: 10px 0; display: none;
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📋 聊天记录总结工具</h1>
+  <p class="subtitle">上传微信/QQ聊天记录 → AI 总结 → 导出 PDF</p>
+
+  <!-- 上传区域 -->
+  <div class="upload-area" id="dropZone">
+    <div class="icon">📁</div>
+    <p><strong>拖拽文件到此处</strong> 或点击选择文件</p>
+    <p style="font-size:12px; margin-top:8px;">支持微信/QQ导出的 .txt 文件和 .csv 文件</p>
+    <input type="file" id="fileInput" accept=".txt,.text,.csv">
+  </div>
+
+  <div class="error-msg" id="errorMsg"></div>
+
+  <!-- 统计信息 -->
+  <div class="stats-card" id="statsCard">
+    <h3>📊 解析结果</h3>
+    <div class="stats-grid">
+      <div class="stat-item">
+        <div class="stat-label">消息总数</div>
+        <div class="stat-value" id="totalCount">0</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">时间范围</div>
+        <div class="stat-value" id="timeRange" style="font-size:14px;">-</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">活跃成员</div>
+        <div class="stat-value" id="memberCount">0</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 消息预览 -->
+  <div class="preview-card" id="previewCard">
+    <h3>💬 消息预览（前20条）</h3>
+    <div id="previewList"></div>
+  </div>
+
+  <!-- 操作按钮 -->
+  <div class="btn-group">
+    <button class="btn btn-primary" id="summarizeBtn" disabled>✨ 开始总结</button>
+    <button class="btn btn-success" id="exportPdfBtn" disabled>📄 导出 PDF</button>
+    <button class="btn btn-warning" id="exportMdBtn" disabled>📝 导出 Markdown</button>
+  </div>
+
+  <!-- 加载动画 -->
+  <div class="loading" id="loading">
+    <div class="spinner"></div>
+    <p>正在调用 AI 进行总结，请稍候...</p>
+  </div>
+
+  <!-- 总结结果 -->
+  <div class="result-card" id="resultCard">
+    <h3>📋 总结结果</h3>
+    <div class="markdown-body" id="markdownBody"></div>
+  </div>
+</div>
+
+<script>
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const errorMsg = document.getElementById('errorMsg');
+const statsCard = document.getElementById('statsCard');
+const previewCard = document.getElementById('previewCard');
+const summarizeBtn = document.getElementById('summarizeBtn');
+const exportPdfBtn = document.getElementById('exportPdfBtn');
+const exportMdBtn = document.getElementById('exportMdBtn');
+const loading = document.getElementById('loading');
+const resultCard = document.getElementById('resultCard');
+
+// 拖拽上传
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file) uploadFile(file);
+});
+fileInput.addEventListener('change', () => {
+  if (fileInput.files[0]) uploadFile(fileInput.files[0]);
+});
+
+function showError(msg) {
+  errorMsg.textContent = msg;
+  errorMsg.style.display = 'block';
+  setTimeout(() => errorMsg.style.display = 'none', 5000);
+}
+
+async function uploadFile(file) {
+  errorMsg.style.display = 'none';
+  const formData = new FormData();
+  formData.append('file', file);
+
+  try {
+    const resp = await fetch('/upload', { method: 'POST', body: formData });
+    const data = await resp.json();
+
+    if (!data.success) {
+      showError(data.error);
+      return;
+    }
+
+    // 显示统计
+    document.getElementById('totalCount').textContent = data.stats.total;
+    document.getElementById('timeRange').textContent = data.stats.time_range;
+    document.getElementById('memberCount').textContent = Object.keys(data.stats.senders).length;
+    statsCard.style.display = 'block';
+
+    // 显示预览
+    const previewList = document.getElementById('previewList');
+    previewList.innerHTML = data.preview.map(m => `
+      <div class="msg-item">
+        <span class="msg-sender">${escapeHtml(m.sender)}</span>
+        <span class="msg-time">${escapeHtml(m.time)}</span>
+        <div class="msg-content">${escapeHtml(m.content)}${m.content.length >= 100 ? '...' : ''}</div>
+      </div>
+    `).join('');
+    previewCard.style.display = 'block';
+
+    summarizeBtn.disabled = false;
+    resultCard.style.display = 'none';
+    exportPdfBtn.disabled = true;
+    exportMdBtn.disabled = true;
+  } catch (e) {
+    showError('上传失败：' + e.message);
+  }
+}
+
+// 总结
+summarizeBtn.addEventListener('click', async () => {
+  summarizeBtn.disabled = true;
+  loading.style.display = 'block';
+  resultCard.style.display = 'none';
+
+  try {
+    const resp = await fetch('/summarize', { method: 'POST' });
+    const data = await resp.json();
+
+    if (!data.success) {
+      showError(data.error);
+      summarizeBtn.disabled = false;
+      return;
+    }
+
+    document.getElementById('markdownBody').innerHTML = simpleMarkdown(data.markdown);
+    resultCard.style.display = 'block';
+    exportPdfBtn.disabled = false;
+    exportMdBtn.disabled = false;
+  } catch (e) {
+    showError('总结失败：' + e.message);
+  } finally {
+    loading.style.display = 'none';
+    summarizeBtn.disabled = false;
+  }
+});
+
+// 导出 PDF
+exportPdfBtn.addEventListener('click', () => {
+  window.location.href = '/export';
+});
+
+// 导出 Markdown
+exportMdBtn.addEventListener('click', () => {
+  window.location.href = '/export_md';
+});
+
+// HTML 转义，防止 XSS
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// 简单的 Markdown 转 HTML
+function simpleMarkdown(md) {
+  // 先处理换行，再处理块级元素
+  let html = md
+    .replace(/^### (.*$)/gm, '<h3>$1</h3>')
+    .replace(/^## (.*$)/gm, '<h2>$1</h2>')
+    .replace(/^# (.*$)/gm, '<h1>$1</h1>')
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/^\- (.*$)/gm, '<li>$1</li>')
+    .replace(/^---$/gm, '<hr>');
+
+  // 将连续的 <li> 包裹进 <ul>（先处理列表，再处理换行）
+  html = html.replace(/((?:<li>.*<\/li>\n?)+)/g, '<ul>$1</ul>');
+  // 处理换行（列表内部的换行不再额外添加 <br>）
+  html = html.replace(/\n\n/g, '<br><br>').replace(/\n/g, '<br>');
+  return html;
+}
+</script>
+</body>
+</html>
